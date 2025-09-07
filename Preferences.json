@@ -1,19 +1,46 @@
 {
   "James": {
     "activities": [
-      "Play Xbox",
-      "Read a book",
-      "Listen to a CD",
-      "Photography walk"
+      "Photography walk",
+      "Practice guitar",
+      "Go for a walk with a camera",
+      "Read fiction",
+      "Read art books",
+      "Read non-fiction",
+      "Play current video game",
+      "Play video game with Jess",
+      "Do some slow drawing",
+      "Creative coding",
+      "Work on personal coding project",
+      "Digital art",
+      "Go for a run",
+      "Do yoga"
     ]
   },
   "Jess": {
     "activities": [
-      "Play Xbox",
-      "Read a book",
-      "Listen to a CD",
       "Photography walk",
-      "Coffee and journal"
+      "Practice saxophone",
+      "Go for a walk with a camera",
+      "Read fiction",
+      "Read art books",
+      "Read non-fiction",
+      "Play current video game",
+      "Play video game with James",
+      "Do some slow drawing",
+      "Work on personal coding project",
+      "Edit photos",
+      "Do yoga",
+      "Bake",
+      "Watch TV",
+      "Watercolour",
+      "Puzzle book",
+      "Play a board game with James",
+      "Listen to a CD",
+      "Have a bath",
+      "Guided meditation",
+      "Listen to a podcast",
+      "Dance"
     ]
   }
 }
