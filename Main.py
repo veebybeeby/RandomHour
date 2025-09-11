@@ -50,10 +50,10 @@ for user in prefs.keys():
         st.session_state[f"df_{user}"] = pd.DataFrame({"Activity": st.session_state["activities"][user]})
 
 # --- Get user from query params ---
+query_params = st.experimental_get_query_params()
 user_order = sorted(st.session_state["prefs"].keys())
-selected_user = st.query_params.get("user")
-if selected_user:
-    selected_user = selected_user[0]  # take first value
+selected_user = query_params.get("user", [None])[0]
+
 if selected_user not in user_order:
     selected_user = user_order[0] if user_order else None
 
@@ -67,8 +67,8 @@ selected_user = st.selectbox(
 )
 st.session_state["selected_user"] = selected_user
 
-# --- Update URL query params ---
-st.query_params = {"user": selected_user}
+# --- Update URL query params to match selected user ---
+st.experimental_set_query_params(user=selected_user)
 
 # --- DataFrame for selected user ---
 df_key = f"df_{selected_user}"
@@ -179,5 +179,5 @@ if add_pressed:
 
         # Select the new user and update URL
         st.session_state["selected_user"] = new_user
-        st.query_params = {"user": new_user}
+        st.experimental_set_query_params(user=new_user)
         st.rerun()
