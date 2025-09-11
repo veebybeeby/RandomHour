@@ -1,64 +1,180 @@
 import streamlit as st
 import pandas as pd
 import random
-import json
-from pathlib import Path
+import gspread
+from oauth2client.service_account import ServiceAccountCredentials
 
-# --- File path ---
-preferences_file = Path("Preferences.json")  # <- updated file name
+# --- Google Sheets setup ---
+SERVICE_ACCOUNT_FILE = "service_account.json"
+SHEET_NAME = "RandomHour"
+SHEET_TAB = 0  # first tab
 
-# --- Load or initialize preferences ---
-if preferences_file.exists():
-    try:
-        with open(preferences_file, "r") as f:
-            prefs = json.load(f)
-    except json.JSONDecodeError:
-        prefs = {}
-else:
+scope = [
+    "https://spreadsheets.google.com/feeds",
+    "https://www.googleapis.com/auth/drive"
+]
+
+creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_FILE, scope)
+client = gspread.authorize(creds)
+sheet = client.open(SHEET_NAME).get_worksheet(SHEET_TAB)
+
+# --- Load all rows once ---
+if "prefs" not in st.session_state:
+    all_rows = sheet.get_all_values()
+    if not all_rows or all_rows[0] != ["User", "Activity"]:
+        all_rows = [["User", "Activity"]] + all_rows  # Ensure header
+
     prefs = {}
+    for row in all_rows[1:]:
+        if len(row) < 2:
+            row += [""]  # pad missing cells
+        user, activity = row
+        if user not in prefs:
+            prefs[user] = {"activities": []}
+        if activity.strip():
+            prefs[user]["activities"].append(activity)
 
-# --- Default users ---
-for user in ["James", "Jess"]:
-    if user not in prefs:
-        prefs[user] = {"activities": []}
+    st.session_state["prefs"] = prefs
+else:
+    prefs = st.session_state["prefs"]
 
-# --- Select user ---
-selected_user = st.selectbox("Select User:", list(prefs.keys()))
-
-# --- Initialize session state for activities ---
+# --- Initialize activities session state ---
 if "activities" not in st.session_state:
     st.session_state["activities"] = {}
 
-if selected_user not in st.session_state["activities"]:
-    st.session_state["activities"][selected_user] = prefs[selected_user].get("activities", [])
+for user in prefs.keys():
+    if user not in st.session_state["activities"]:
+        st.session_state["activities"][user] = prefs[user]["activities"][:]
+        st.session_state[f"df_{user}"] = pd.DataFrame({"Activity": st.session_state["activities"][user]})
 
-# --- Load user's activities into DataFrame ---
-df = pd.DataFrame({"Activity": st.session_state["activities"][selected_user]})
+# --- Selected user tracking ---
+if "selected_user" not in st.session_state:
+    st.session_state["selected_user"] = None
 
-st.title("🎲 RandomHour – Activity Picker")
-st.markdown("Edit your activities in the table below. Add new rows, remove rows, and pick a random activity!")
+# --- Build alphabetical user order ---
+user_order = sorted(st.session_state["prefs"].keys())
 
-# --- Editable table ---
-edited_df = st.data_editor(
-    df,
-    num_rows="dynamic",        # allows adding new rows
-    use_container_width=True,
-    hide_index=True,
-    key=f"editor_{selected_user}"
+# --- Default selected user ---
+if st.session_state["selected_user"] not in user_order:
+    st.session_state["selected_user"] = user_order[0]
+
+selected_user = st.selectbox(
+    "Select User: _(New users can be added at bottom of page)_",
+    user_order,
+    index=user_order.index(st.session_state["selected_user"])
 )
+st.session_state["selected_user"] = selected_user
 
-# --- Clean list and update session state & JSON ---
-activities = edited_df["Activity"].dropna().tolist()
-st.session_state["activities"][selected_user] = activities
-prefs[selected_user]["activities"] = activities
+# --- DataFrame for selected user ---
+df_key = f"df_{selected_user}"
+if df_key not in st.session_state:
+    st.session_state[df_key] = pd.DataFrame({"Activity": st.session_state["activities"][selected_user]})
 
-with open(preferences_file, "w") as f:
-    json.dump(prefs, f, indent=2)
+# --- App title ---
+st.title("🎲 RandomHour – Activity Picker")
 
 # --- Randomise activity ---
 if st.button("🎰 Pick a random activity"):
+    activities = st.session_state[df_key]["Activity"].dropna().tolist()
+    activities = [a for a in activities if a.strip()]
     if activities:
         chosen = random.choice(activities)
         st.markdown(f"<h2 style='color:#E91E63'>🎉 {chosen} 🎉</h2>", unsafe_allow_html=True)
     else:
         st.info("No activities available. Add some first!")
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# --- Instructions + Save button ---
+col1, col2 = st.columns([7, 1])
+with col1:
+    st.markdown("""
+        <div style="display: flex; align-items: flex-end; height: 35px;">
+            <span style="font-style: italic; font-size: 14px;">
+                Edit your activity list in the table below and press Save when ready.
+            </span>
+        </div>
+    """, unsafe_allow_html=True)
+with col2:
+    save_pressed = st.button("💾 Save", key=f"save_{selected_user}")
+    st.markdown("""
+        <style>
+        div.stButton > button {
+            background-color: #E91E63;
+            color: white;
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 5px;
+            width: 100%;
+        }
+        div.stButton > button:hover {
+            background-color: #d81b60;
+            color: white;
+        }
+        </style>
+    """, unsafe_allow_html=True)
+
+# --- Editable table ---
+widget_key = f"widget_{selected_user}"
+edited_df = st.data_editor(
+    st.session_state[df_key],
+    num_rows="dynamic",
+    use_container_width=True,
+    hide_index=True,
+    key=widget_key,
+    height=913
+)
+
+# --- Save logic ---
+if save_pressed:
+    activities = edited_df["Activity"].dropna().tolist()
+    st.session_state["activities"][selected_user] = activities
+    st.session_state["prefs"][selected_user]["activities"] = activities
+    st.session_state[df_key] = edited_df
+
+    # --- Update Google Sheet (simplified) ---
+    sheet_data = [["User", "Activity"]]
+    for user, data in st.session_state["prefs"].items():
+        for act in data["activities"]:
+            if act:
+                sheet_data.append([str(user), str(act)])
+
+    sheet.resize(rows=len(sheet_data))
+    sheet.update("A1", sheet_data)
+
+    st.toast("Activities saved", icon="✅")
+
+# --- Add new user at the bottom of the page ---
+st.markdown("<hr>", unsafe_allow_html=True)
+st.subheader("Add a new user")
+new_user = st.text_input("User name:", key="new_user_input_bottom")
+add_pressed = st.button("Add User", key="add_user_bottom")
+
+if add_pressed:
+    new_user = new_user.strip()
+    if not new_user:
+        st.warning("Please enter a valid name.")
+    elif new_user in st.session_state["prefs"]:
+        st.warning(f"User '{new_user}' already exists.")
+    else:
+        # --- Default activity ---
+        default_activity = "Watch TV"
+
+        # Add new user
+        st.session_state["prefs"][new_user] = {"activities": [default_activity]}
+        st.session_state["activities"][new_user] = [default_activity]
+        st.session_state[f"df_{new_user}"] = pd.DataFrame({"Activity": [default_activity]})
+        st.success(f"User '{new_user}' added!")
+
+        # --- Update Google Sheet ---
+        sheet_data = [["User", "Activity"]]
+        for user, data in st.session_state["prefs"].items():
+            for act in data["activities"]:
+                if act:
+                    sheet_data.append([str(user), str(act)])
+        sheet.resize(rows=len(sheet_data))
+        sheet.update("A1", sheet_data)
+
+        # --- Refresh dropdown and select the new user ---
+        st.session_state["selected_user"] = new_user
+        st.rerun()
