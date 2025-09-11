@@ -93,7 +93,7 @@ with col1:
     st.markdown("""
         <div style="display: flex; align-items: flex-end; height: 35px;">
             <span style="font-style: italic; font-size: 14px;">
-                Edit your activity list in the table below and press Save when ready.
+                Edit your activity list in the table below and press Save.
             </span>
         </div>
     """, unsafe_allow_html=True)
