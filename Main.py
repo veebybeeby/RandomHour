@@ -1,21 +1,23 @@
 import streamlit as st
 import pandas as pd
 import random
+import json
 import gspread
 from oauth2client.service_account import ServiceAccountCredentials
 
-# --- Google Sheets setup ---
-SERVICE_ACCOUNT_FILE = "service_account.json"
-SHEET_NAME = "RandomHour"
-SHEET_TAB = 0  # first tab
+# --- Google Sheets setup using Streamlit secrets ---
+json_key = st.secrets["google_service_account"]["key"]
+creds_dict = json.loads(json_key)
 
 scope = [
     "https://spreadsheets.google.com/feeds",
     "https://www.googleapis.com/auth/drive"
 ]
-
-creds = ServiceAccountCredentials.from_json_keyfile_name(SERVICE_ACCOUNT_FILE, scope)
+creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
 client = gspread.authorize(creds)
+
+SHEET_NAME = "RandomHour"
+SHEET_TAB = 0  # first tab
 sheet = client.open(SHEET_NAME).get_worksheet(SHEET_TAB)
 
 # --- Load all rows once ---
@@ -132,20 +134,21 @@ if save_pressed:
     st.session_state["prefs"][selected_user]["activities"] = activities
     st.session_state[df_key] = edited_df
 
-    # --- Update Google Sheet (simplified) ---
-    sheet_data = [["User", "Activity"]]
+    # --- Update Google Sheet ---
+    all_rows = []
     for user, data in st.session_state["prefs"].items():
         for act in data["activities"]:
-            if act:
-                sheet_data.append([str(user), str(act)])
+            if act.strip():
+                all_rows.append([str(user), str(act)])
 
-    sheet.resize(rows=len(sheet_data))
-    sheet.update("A1", sheet_data)
+    header = ["User", "Activity"]
+    sheet.resize(rows=1)
+    sheet.update("A1", [header] + all_rows if all_rows else [header])
 
     st.toast("Activities saved", icon="✅")
 
 # --- Add new user at the bottom of the page ---
-st.markdown("<hr>", unsafe_allow_html=True)
+st.markdown("<hr>", unsafe_allow_html=True)  # separator
 st.subheader("Add a new user")
 new_user = st.text_input("User name:", key="new_user_input_bottom")
 add_pressed = st.button("Add User", key="add_user_bottom")
@@ -157,24 +160,21 @@ if add_pressed:
     elif new_user in st.session_state["prefs"]:
         st.warning(f"User '{new_user}' already exists.")
     else:
-        # --- Default activity ---
         default_activity = "Watch TV"
-
-        # Add new user
         st.session_state["prefs"][new_user] = {"activities": [default_activity]}
         st.session_state["activities"][new_user] = [default_activity]
         st.session_state[f"df_{new_user}"] = pd.DataFrame({"Activity": [default_activity]})
         st.success(f"User '{new_user}' added!")
 
-        # --- Update Google Sheet ---
-        sheet_data = [["User", "Activity"]]
+        # Update Google Sheet
+        all_rows = []
         for user, data in st.session_state["prefs"].items():
             for act in data["activities"]:
-                if act:
-                    sheet_data.append([str(user), str(act)])
-        sheet.resize(rows=len(sheet_data))
-        sheet.update("A1", sheet_data)
+                if act.strip():
+                    all_rows.append([str(user), str(act)])
+        sheet.resize(rows=1)
+        sheet.update("A1", [header] + all_rows if all_rows else [header])
 
-        # --- Refresh dropdown and select the new user ---
+        # Refresh dropdown to the new user
         st.session_state["selected_user"] = new_user
         st.rerun()
