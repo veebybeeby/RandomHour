@@ -17,25 +17,23 @@ creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, [
 # --- Connect to Google Sheets ---
 client = gspread.authorize(creds)
 SHEET_NAME = "RandomHour"
-SHEET_TAB = 0  # first tab
+SHEET_TAB = 0
 sheet = client.open(SHEET_NAME).get_worksheet(SHEET_TAB)
 
-# --- Load all rows once ---
+# --- Load prefs from sheet ---
 if "prefs" not in st.session_state:
     all_rows = sheet.get_all_values()
     if not all_rows or all_rows[0] != ["User", "Activity"]:
-        all_rows = [["User", "Activity"]] + all_rows  # Ensure header
-
+        all_rows = [["User", "Activity"]] + all_rows
     prefs = {}
     for row in all_rows[1:]:
         if len(row) < 2:
-            row += [""]  # pad missing cells
+            row += [""]
         user, activity = row
         if user not in prefs:
             prefs[user] = {"activities": []}
         if activity.strip():
             prefs[user]["activities"].append(activity)
-
     st.session_state["prefs"] = prefs
 else:
     prefs = st.session_state["prefs"]
@@ -49,21 +47,18 @@ for user in prefs.keys():
         st.session_state["activities"][user] = prefs[user]["activities"][:]
         st.session_state[f"df_{user}"] = pd.DataFrame({"Activity": st.session_state["activities"][user]})
 
-# --- Build user order ---
+# --- User order ---
 user_order = sorted(st.session_state["prefs"].keys())
 
-# --- Get user from URL query params ---
+# --- QUERY PARAM LOGIC ---
 param_user = st.query_params.get("user")
 if param_user:
-    param_user = param_user[0]  # first value
-if param_user not in user_order:
-    param_user = None
+    param_user = param_user[0]
 
-# --- Set session_state only if missing or invalid ---
 if "selected_user" not in st.session_state or st.session_state["selected_user"] not in user_order:
-    st.session_state["selected_user"] = param_user or (user_order[0] if user_order else None)
+    # If query param is valid, use it; otherwise use first user
+    st.session_state["selected_user"] = param_user if param_user in user_order else (user_order[0] if user_order else None)
 
-# --- User selectbox ---
 selected_user = st.selectbox(
     "Select User: _(New users can be added at bottom of page)_",
     user_order,
@@ -71,7 +66,7 @@ selected_user = st.selectbox(
 )
 st.session_state["selected_user"] = selected_user
 
-# --- Update URL query params to match selection ---
+# --- Update URL query params ---
 st.query_params = {"user": selected_user}
 
 # --- DataFrame for selected user ---
@@ -79,10 +74,9 @@ df_key = f"df_{selected_user}"
 if df_key not in st.session_state:
     st.session_state[df_key] = pd.DataFrame({"Activity": st.session_state["activities"][selected_user]})
 
-# --- App title ---
+# --- App UI ---
 st.title("🎲 RandomHour – Activity Picker")
 
-# --- Randomise activity ---
 if st.button("🎰 Pick a random activity"):
     activities = st.session_state[df_key]["Activity"].dropna().tolist()
     activities = [a for a in activities if a.strip()]
@@ -94,7 +88,6 @@ if st.button("🎰 Pick a random activity"):
 
 st.markdown("<br>", unsafe_allow_html=True)
 
-# --- Instructions + Save button ---
 col1, col2 = st.columns([7, 1])
 with col1:
     st.markdown("""
@@ -123,7 +116,6 @@ with col2:
         </style>
     """, unsafe_allow_html=True)
 
-# --- Editable table ---
 widget_key = f"widget_{selected_user}"
 edited_df = st.data_editor(
     st.session_state[df_key],
@@ -141,20 +133,18 @@ if save_pressed:
     st.session_state["prefs"][selected_user]["activities"] = activities
     st.session_state[df_key] = edited_df
 
-    # --- Update Google Sheet ---
+    # Update Google Sheet
     header = ["User", "Activity"]
     all_rows = []
     for user, data in st.session_state["prefs"].items():
         for act in data["activities"]:
             if act.strip():
                 all_rows.append([str(user), str(act)])
-
     sheet.resize(rows=1)
     sheet.update("A1", [header] + all_rows if all_rows else [header])
-
     st.toast("Activities saved", icon="✅")
 
-# --- Add new user at the bottom ---
+# --- Add new user ---
 st.markdown("<hr>", unsafe_allow_html=True)
 st.subheader("Add a new user")
 new_user = st.text_input("User name:", key="new_user_input_bottom")
