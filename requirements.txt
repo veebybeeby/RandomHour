@@ -1,2 +1,5 @@
+google-api-python-client
 streamlit
 pandas
+gspread
+oauth2client
