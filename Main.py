@@ -49,26 +49,23 @@ for user in prefs.keys():
         st.session_state["activities"][user] = prefs[user]["activities"][:]
         st.session_state[f"df_{user}"] = pd.DataFrame({"Activity": st.session_state["activities"][user]})
 
-# --- Get user from query params ---
-query_params = st.experimental_get_query_params()
+# --- Selected user tracking ---
+if "selected_user" not in st.session_state:
+    st.session_state["selected_user"] = None
+
+# --- Build alphabetical user order ---
 user_order = sorted(st.session_state["prefs"].keys())
-selected_user = query_params.get("user", [None])[0]
 
-if selected_user not in user_order:
-    selected_user = user_order[0] if user_order else None
+# --- Default selected user ---
+if st.session_state["selected_user"] not in user_order:
+    st.session_state["selected_user"] = user_order[0]
 
-st.session_state["selected_user"] = selected_user
-
-# --- User selectbox ---
 selected_user = st.selectbox(
     "Select User: _(New users can be added at bottom of page)_",
     user_order,
-    index=user_order.index(st.session_state["selected_user"]) if st.session_state["selected_user"] else 0
+    index=user_order.index(st.session_state["selected_user"])
 )
 st.session_state["selected_user"] = selected_user
-
-# --- Update URL query params to match selected user ---
-st.experimental_set_query_params(user=selected_user)
 
 # --- DataFrame for selected user ---
 df_key = f"df_{selected_user}"
@@ -123,7 +120,7 @@ with col2:
 widget_key = f"widget_{selected_user}"
 edited_df = st.data_editor(
     st.session_state[df_key],
-    num_rows="dynamic",
+    num_rows="dynamic",  # removed scroll on mobile
     use_container_width=True,
     hide_index=True,
     key=widget_key,
@@ -167,6 +164,7 @@ if add_pressed:
         st.session_state["prefs"][new_user] = {"activities": [default_activity]}
         st.session_state["activities"][new_user] = [default_activity]
         st.session_state[f"df_{new_user}"] = pd.DataFrame({"Activity": [default_activity]})
+        st.success(f"User '{new_user}' added!")
 
         # Update Google Sheet
         all_rows = []
@@ -177,7 +175,6 @@ if add_pressed:
         sheet.resize(rows=1)
         sheet.update("A1", [header] + all_rows if all_rows else [header])
 
-        # Select the new user and update URL
+        # Select the new user
         st.session_state["selected_user"] = new_user
-        st.experimental_set_query_params(user=new_user)
-        st.rerun()
+        st.rerun()  # refresh app to reflect new user
