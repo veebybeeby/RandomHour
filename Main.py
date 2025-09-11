@@ -6,25 +6,18 @@ from oauth2client.service_account import ServiceAccountCredentials
 import json
 from io import StringIO
 
-# --- Load Google Service Account credentials from Streamlit secrets ---
-try:
-    creds_json_str = st.secrets["google_service_account"]["key"]
-    creds_dict = json.load(StringIO(creds_json_str))
-except KeyError:
-    st.error("Google service account secret not found. Check .streamlit/secrets.toml")
-    st.stop()
-
-# --- Authenticate with Google Sheets ---
-scope = [
+# --- Load Google service account from Streamlit secrets ---
+creds_json = st.secrets["google_service_account"]["key"]
+creds_dict = json.load(StringIO(creds_json))
+creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, [
     "https://spreadsheets.google.com/feeds",
     "https://www.googleapis.com/auth/drive"
-]
-creds = ServiceAccountCredentials.from_json_keyfile_dict(creds_dict, scope)
-client = gspread.authorize(creds)
+])
 
-# --- Connect to the sheet ---
+# --- Connect to Google Sheets ---
+client = gspread.authorize(creds)
 SHEET_NAME = "RandomHour"
-SHEET_TAB = 0
+SHEET_TAB = 0  # first tab
 sheet = client.open(SHEET_NAME).get_worksheet(SHEET_TAB)
 
 # --- Load all rows once ---
@@ -47,7 +40,7 @@ if "prefs" not in st.session_state:
 else:
     prefs = st.session_state["prefs"]
 
-# --- Initialize session state for activities ---
+# --- Initialize activities session state ---
 if "activities" not in st.session_state:
     st.session_state["activities"] = {}
 
@@ -60,8 +53,10 @@ for user in prefs.keys():
 if "selected_user" not in st.session_state:
     st.session_state["selected_user"] = None
 
-# --- Alphabetical user order ---
+# --- Build alphabetical user order ---
 user_order = sorted(st.session_state["prefs"].keys())
+
+# --- Default selected user ---
 if st.session_state["selected_user"] not in user_order:
     st.session_state["selected_user"] = user_order[0]
 
@@ -125,7 +120,7 @@ with col2:
 widget_key = f"widget_{selected_user}"
 edited_df = st.data_editor(
     st.session_state[df_key],
-    num_rows="dynamic",
+    num_rows="dynamic",  # removed scroll on mobile
     use_container_width=True,
     hide_index=True,
     key=widget_key,
@@ -147,7 +142,39 @@ if save_pressed:
             if act.strip():
                 all_rows.append([str(user), str(act)])
 
-    # Always write header + rows
-    sheet.update("A1", [header] + all_rows)
+    sheet.resize(rows=1)
+    sheet.update("A1", [header] + all_rows if all_rows else [header])
 
     st.toast("Activities saved", icon="✅")
+
+# --- Add new user at the bottom ---
+st.markdown("<hr>", unsafe_allow_html=True)
+st.subheader("Add a new user")
+new_user = st.text_input("User name:", key="new_user_input_bottom")
+add_pressed = st.button("Add User", key="add_user_bottom")
+
+if add_pressed:
+    new_user = new_user.strip()
+    if not new_user:
+        st.warning("Please enter a valid name.")
+    elif new_user in st.session_state["prefs"]:
+        st.warning(f"User '{new_user}' already exists.")
+    else:
+        default_activity = "Watch TV"
+        st.session_state["prefs"][new_user] = {"activities": [default_activity]}
+        st.session_state["activities"][new_user] = [default_activity]
+        st.session_state[f"df_{new_user}"] = pd.DataFrame({"Activity": [default_activity]})
+        st.success(f"User '{new_user}' added!")
+
+        # Update Google Sheet
+        all_rows = []
+        for user, data in st.session_state["prefs"].items():
+            for act in data["activities"]:
+                if act.strip():
+                    all_rows.append([str(user), str(act)])
+        sheet.resize(rows=1)
+        sheet.update("A1", [header] + all_rows if all_rows else [header])
+
+        # Select the new user
+        st.session_state["selected_user"] = new_user
+        st.rerun()  # refresh app to reflect new user
