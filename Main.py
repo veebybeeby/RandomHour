@@ -61,20 +61,16 @@ for user in prefs:
     if f"df_{user}" not in st.session_state:
         st.session_state[f"df_{user}"] = pd.DataFrame({"Activity": st.session_state["activities"][user]})
 
-# --- Selected user tracking ---
-if "selected_user" not in st.session_state:
-    st.session_state["selected_user"] = None
+# --- User selection ---
 user_order = sorted(prefs.keys())
-if st.session_state["selected_user"] not in user_order:
-    st.session_state["selected_user"] = user_order[0]
 
 selected_user = st.selectbox(
     "Select User: _(New users can be added at bottom of page)_",
     user_order,
-    index=user_order.index(st.session_state["selected_user"])
 )
-st.session_state["selected_user"] = selected_user
+
 df_key = f"df_{selected_user}"
+
 
 # --- App title ---
 st.title("🎲 RandomHour – Activity Picker")
