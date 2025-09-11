@@ -49,29 +49,25 @@ for user in prefs.keys():
         st.session_state["activities"][user] = prefs[user]["activities"][:]
         st.session_state[f"df_{user}"] = pd.DataFrame({"Activity": st.session_state["activities"][user]})
 
-# --- Build user order ---
+# --- Get user from query params ---
 user_order = sorted(st.session_state["prefs"].keys())
+selected_user = st.query_params.get("user")
+if selected_user:
+    selected_user = selected_user[0]  # take first value
+if selected_user not in user_order:
+    selected_user = user_order[0] if user_order else None
 
-# --- Get user from URL query params ---
-param_user = st.query_params.get("user")
-if param_user:
-    param_user = param_user[0]  # first value
-if param_user not in user_order:
-    param_user = None
-
-# --- Set session_state only if missing or invalid ---
-if "selected_user" not in st.session_state or st.session_state["selected_user"] not in user_order:
-    st.session_state["selected_user"] = param_user or (user_order[0] if user_order else None)
+st.session_state["selected_user"] = selected_user
 
 # --- User selectbox ---
 selected_user = st.selectbox(
     "Select User: _(New users can be added at bottom of page)_",
     user_order,
-    index=user_order.index(st.session_state["selected_user"])
+    index=user_order.index(st.session_state["selected_user"]) if st.session_state["selected_user"] else 0
 )
 st.session_state["selected_user"] = selected_user
 
-# --- Update URL query params to match selection ---
+# --- Update URL query params ---
 st.query_params = {"user": selected_user}
 
 # --- DataFrame for selected user ---
